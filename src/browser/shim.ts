@@ -11,6 +11,10 @@ import {
   type WorkspaceDirectoryEntries,
 } from "./workspace-root-dialog";
 import { installControlPanel } from "./control-panel";
+import {
+  installMobileLayout,
+  MOBILE_LAYOUT_MEDIA_QUERY,
+} from "./mobile-layout";
 
 type IpcListener = (event: unknown, ...args: unknown[]) => void;
 
@@ -335,15 +339,6 @@ function addIpcListener(channel: string, listener: IpcListener): void {
   rendererListeners.set(channel, listeners);
 }
 
-function shouldCloseSidebarForMemoryPath(path: string): boolean {
-  return (
-    path === "/" ||
-    path.startsWith("/local/") ||
-    path === "/skills" ||
-    path === "/automations"
-  );
-}
-
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -394,7 +389,7 @@ function requestWorkspaceDirectoryEntries(
 }
 
 const themeMediaQuery = matchMedia("(prefers-color-scheme: dark)");
-const mobileMediaQuery = matchMedia("(max-width: 768px)");
+const mobileMediaQuery = matchMedia(MOBILE_LAYOUT_MEDIA_QUERY);
 const initialSidebarState = !mobileMediaQuery.matches;
 const electronShim = (window.__ELECTRON_SHIM__ ??= {});
 const buildFlavor: "prod" | "dev" | "agent" | string = "prod";
@@ -467,11 +462,7 @@ if (initialRoute.browserPath) {
 electronShim.initialSidebarState = initialSidebarState;
 electronShim.onMemoryNavigationChanged = (navigation) => {
   const path = navigation.location.pathname;
-  if (
-    navigation.action !== "POP" &&
-    mobileMediaQuery.matches &&
-    shouldCloseSidebarForMemoryPath(path)
-  ) {
+  if (navigation.action !== "POP" && mobileMediaQuery.matches) {
     electronShim.closeSidebar?.();
   }
 
@@ -644,6 +635,7 @@ export const ipcRenderer = {
 };
 
 ensureSocket();
+installMobileLayout();
 installControlPanel();
 
 export const contextBridge = {

@@ -34,7 +34,8 @@
     "prepare:asar": "node ./scripts/prepare_asar.mjs",
     "server": "node src/server/main.js",
     "start": "node src/server/main.js",
-    "test": "npm run build:server && node --test src/server/*.test.js"
+    "test": "npm run build:server && node --test src/server/*.test.js",
+    "test:mobile": "node scripts/e2e-mobile-browser.mjs"
   },
   "license": "MIT",
   "engines": {

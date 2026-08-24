@@ -114,6 +114,7 @@ function WorkspaceRootDialog({
         aria-modal="true"
         className={[
           "codex-dialog",
+          "webcodex-workspace-dialog",
           "left-1/2",
           "top-1/2",
           "z-50",
@@ -139,11 +140,17 @@ function WorkspaceRootDialog({
         tabIndex={-1}
       >
         <form
-          className={["flex", "flex-col", "gap-0"].join(" ")}
+          className={[
+            "webcodex-workspace-dialog-form",
+            "flex",
+            "flex-col",
+            "gap-0",
+          ].join(" ")}
           onSubmit={handleSubmit}
         >
           <div
             className={[
+              "webcodex-workspace-dialog-body",
               "flex",
               "flex-col",
               "gap-0",
@@ -156,6 +163,7 @@ function WorkspaceRootDialog({
           >
             <div
               className={[
+                "webcodex-workspace-dialog-header",
                 "flex",
                 "w-full",
                 "flex-col",
@@ -197,6 +205,7 @@ function WorkspaceRootDialog({
 
             <div
               className={[
+                "webcodex-workspace-dialog-picker",
                 "flex",
                 "w-full",
                 "flex-col",
@@ -205,7 +214,7 @@ function WorkspaceRootDialog({
                 "gap-2",
               ].join(" ")}
             >
-              <label className={["flex", "flex-col", "gap-0.5"].join(" ")}>
+              <div className={["flex", "flex-col", "gap-0.5"].join(" ")}>
                 <span
                   className={["font-medium", "text-token-text-primary"].join(
                     " ",
@@ -215,6 +224,7 @@ function WorkspaceRootDialog({
                 </span>
                 <div
                   className={[
+                    "webcodex-workspace-dialog-browser",
                     "flex",
                     "h-70",
                     "min-h-56",
@@ -244,6 +254,7 @@ function WorkspaceRootDialog({
                       <button
                         aria-label="上一级文件夹"
                         className={[
+                          "webcodex-workspace-dialog-up",
                           "border-token-border",
                           "user-select-none",
                           "no-drag",
@@ -285,6 +296,7 @@ function WorkspaceRootDialog({
                       <input
                         aria-label="已选择的文件夹路径"
                         className={[
+                          "webcodex-workspace-dialog-path",
                           "w-full",
                           "min-w-0",
                           "flex-1",
@@ -311,6 +323,7 @@ function WorkspaceRootDialog({
 
                     <div
                       className={[
+                        "webcodex-workspace-dialog-list",
                         "min-h-0",
                         "flex-1",
                         "bg-token-input-background",
@@ -363,18 +376,14 @@ function WorkspaceRootDialog({
                           entries.map((entry) => {
                             const selected = entry.path === selectedPath;
                             return (
-                              <button
+                              <div
                                 className={[
+                                  "webcodex-directory-row",
                                   "flex",
                                   "w-full",
                                   "min-w-0",
                                   "self-stretch",
                                   "items-center",
-                                  "gap-2",
-                                  "px-3",
-                                  "py-1.5",
-                                  "text-left",
-                                  "text-sm",
                                   "hover:bg-token-foreground/5",
                                   selected
                                     ? "bg-token-list-hover-background"
@@ -384,20 +393,53 @@ function WorkspaceRootDialog({
                                   .join(" ")}
                                 data-path={entry.path}
                                 key={entry.path}
-                                onClick={() => {
-                                  setUserSelectedPath(entry.path);
-                                }}
-                                onDoubleClick={() => {
-                                  navigateTo(entry.path);
-                                }}
                                 title={entry.path}
-                                type="button"
                               >
-                                <FolderIcon />
-                                <span className={["truncate"].join(" ")}>
-                                  {entry.name}
-                                </span>
-                              </button>
+                                <button
+                                  aria-pressed={selected}
+                                  className={[
+                                    "webcodex-directory-select",
+                                    "flex",
+                                    "min-w-0",
+                                    "flex-1",
+                                    "items-center",
+                                    "gap-2",
+                                    "px-3",
+                                    "py-1.5",
+                                    "text-left",
+                                    "text-sm",
+                                  ].join(" ")}
+                                  onClick={() => {
+                                    setUserSelectedPath(entry.path);
+                                  }}
+                                  onDoubleClick={() => {
+                                    navigateTo(entry.path);
+                                  }}
+                                  type="button"
+                                >
+                                  <FolderIcon />
+                                  <span className={["truncate"].join(" ")}>
+                                    {entry.name}
+                                  </span>
+                                </button>
+                                <button
+                                  aria-label={`进入文件夹 ${entry.name}`}
+                                  className={[
+                                    "webcodex-directory-enter",
+                                    "flex",
+                                    "shrink-0",
+                                    "items-center",
+                                    "justify-center",
+                                    "text-token-description-foreground",
+                                    "hover:bg-token-foreground/10",
+                                  ].join(" ")}
+                                  onClick={() => navigateTo(entry.path)}
+                                  title={`进入 ${entry.path}`}
+                                  type="button"
+                                >
+                                  <span aria-hidden="true">›</span>
+                                </button>
+                              </div>
                             );
                           })
                         )}
@@ -405,11 +447,12 @@ function WorkspaceRootDialog({
                     </div>
                   </div>
                 </div>
-              </label>
+              </div>
             </div>
 
             <div
               className={[
+                "webcodex-workspace-dialog-actions",
                 "flex",
                 "w-full",
                 "flex-col",
@@ -492,6 +535,7 @@ function WorkspaceRootDialog({
         <button
           aria-label="关闭"
           className={[
+            "webcodex-workspace-dialog-close",
             "no-drag",
             "absolute",
             "top-4",

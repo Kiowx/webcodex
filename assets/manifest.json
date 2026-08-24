@@ -1,8 +1,14 @@
 {
-  "short_name": "Codex",
+  "id": "/",
+  "name": "WebCodex",
+  "short_name": "WebCodex",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "orientation": "any",
+  "theme_color": "#101114",
+  "background_color": "#101114",
+  "prefer_related_applications": false,
   "share_target": {
     "action": "/share/receive",
     "method": "GET",

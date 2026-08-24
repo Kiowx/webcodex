@@ -1,3 +1,5 @@
+import { MOBILE_LAYOUT_MEDIA_QUERY } from "./mobile-layout";
+
 type ActiveProfile =
   | { mode: "account"; profileId: string }
   | { mode: "channel"; profileId: string };
@@ -81,7 +83,7 @@ const LAUNCHER_EDGE_MARGIN = 8;
 const LAUNCHER_POSITION_STORAGE_KEY = "webcodex-control-launcher-position-v1";
 const LAUNCHER_VISIBILITY_STORAGE_KEY =
   "webcodex-control-launcher-visibility-v1";
-const MOBILE_LAUNCHER_MEDIA_QUERY = "(max-width: 600px)";
+const MOBILE_LAUNCHER_MEDIA_QUERY = MOBILE_LAYOUT_MEDIA_QUERY;
 
 type LauncherPosition = {
   horizontal: number;
@@ -289,21 +291,22 @@ export function installControlPanel(): void {
         :host { all: initial; color-scheme: light dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
         * { box-sizing: border-box; }
         button, input, textarea, select { font: inherit; }
-        .cw-launcher { position: fixed; z-index: 2147483600; right: 18px; bottom: 18px; display: inline-flex; width: max-content; max-width: calc(100vw - 16px); align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; color: #f7f8fc; background: rgba(19,22,30,.92); box-shadow: 0 12px 38px rgba(0,0,0,.32); cursor: grab; touch-action: none; user-select: none; backdrop-filter: blur(14px); }
+        .cw-launcher { position: fixed; z-index: 2147483600; right: 18px; bottom: 18px; display: inline-flex; width: max-content; max-width: calc(var(--webcodex-viewport-width, 100vw) - 16px); min-height: 42px; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; color: #f7f8fc; background: rgba(19,22,30,.92); box-shadow: 0 12px 38px rgba(0,0,0,.32); cursor: grab; touch-action: none; user-select: none; backdrop-filter: blur(14px); transition: opacity .15s ease, background-color .15s ease; }
         .cw-launcher:hover { background: rgba(34,38,49,.96); }
         .cw-launcher.dragging { cursor: grabbing; }
         .cw-label { white-space: nowrap; }
         .cw-dot { width: 8px; height: 8px; border-radius: 50%; background: #788397; }
         .cw-dot.active { background: #56d7a0; box-shadow: 0 0 0 4px rgba(86,215,160,.13); }
         .cw-mobile-toggle { display: none; align-items: center; justify-content: center; min-width: 18px; height: 22px; margin: -2px -5px -2px 1px; border-left: 1px solid rgba(255,255,255,.14); color: #c7cedd; font-size: 17px; line-height: 1; }
-        .cw-overlay { position: fixed; z-index: 2147483601; inset: 0; display: none; align-items: stretch; justify-content: flex-end; background: rgba(5,7,11,.58); backdrop-filter: blur(4px); }
+        .cw-safe-area { position: fixed; left: 0; top: 0; width: 0; height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); visibility: hidden; pointer-events: none; }
+        .cw-overlay { position: fixed; z-index: 2147483601; left: var(--webcodex-viewport-left, 0px); top: var(--webcodex-viewport-top, 0px); width: var(--webcodex-viewport-width, 100vw); height: var(--webcodex-viewport-height, 100dvh); display: none; align-items: stretch; justify-content: flex-end; overflow: hidden; background: rgba(5,7,11,.58); backdrop-filter: blur(4px); overscroll-behavior: contain; }
         .cw-overlay.open { display: flex; }
-        .cw-panel { width: min(100%, 520px); height: 100%; overflow-y: auto; color: #eef1f8; background: #10131a; border-left: 1px solid rgba(255,255,255,.1); box-shadow: -22px 0 70px rgba(0,0,0,.38); }
+        .cw-panel { display: flex; width: min(100%, 520px); min-width: 0; height: 100%; min-height: 0; flex-direction: column; overflow-y: auto; color: #eef1f8; background: #10131a; border-left: 1px solid rgba(255,255,255,.1); box-shadow: -22px 0 70px rgba(0,0,0,.38); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
         .cw-header { position: sticky; z-index: 2; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px; background: rgba(16,19,26,.94); border-bottom: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(16px); }
         .cw-title { margin: 0; font-size: 21px; letter-spacing: -.02em; }
         .cw-subtitle { margin: 6px 0 0; color: #929bad; font-size: 13px; line-height: 1.5; }
-        .cw-icon-button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 9px; color: #c8cede; background: rgba(255,255,255,.07); cursor: pointer; }
-        .cw-content { padding: 20px 24px 36px; }
+        .cw-icon-button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 11px; color: #c8cede; background: rgba(255,255,255,.07); cursor: pointer; touch-action: manipulation; }
+        .cw-content { min-width: 0; padding: 20px 24px max(36px, env(safe-area-inset-bottom)); }
         .cw-status { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 14px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,.08); border-radius: 13px; background: rgba(255,255,255,.035); }
         .cw-status-text { min-width: 0; }
         .cw-status-label { color: #8d96a9; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
@@ -352,22 +355,46 @@ export function installControlPanel(): void {
         .cw-message { min-height: 19px; margin: 12px 0 0; color: #8eddb9; font-size: 12px; line-height: 1.5; }
         .cw-message.error { color: #ff9e9e; }
         .cw-footer { display: flex; justify-content: space-between; gap: 8px; padding-top: 24px; margin-top: 24px; border-top: 1px solid rgba(255,255,255,.07); }
-        @media (max-width: 600px) {
-          .cw-launcher { right: 12px; bottom: 12px; }
+        @media (max-width: 768px), (hover: none) and (pointer: coarse) and (max-width: 1024px) {
+          .cw-launcher { right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); bottom: auto; min-width: 44px; min-height: 44px; }
           .cw-mobile-toggle { display: inline-flex; }
           .cw-launcher.edge-left:not(.collapsed) .cw-mobile-toggle { order: -1; margin: -2px 1px -2px -5px; border-left: 0; border-right: 1px solid rgba(255,255,255,.14); }
-          .cw-launcher.collapsed { gap: 0; min-width: 27px; padding: 9px 6px; }
+          .cw-launcher.collapsed { gap: 0; min-width: 44px; min-height: 44px; padding: 9px 10px; }
           .cw-launcher.collapsed .cw-dot, .cw-launcher.collapsed .cw-label { display: none; }
-          .cw-launcher.collapsed .cw-mobile-toggle { min-width: 15px; height: 25px; margin: 0; border-left: 0; }
+          .cw-launcher.collapsed .cw-mobile-toggle { min-width: 22px; height: 26px; margin: 0; border-left: 0; }
           .cw-launcher.collapsed.edge-left { border-radius: 0 999px 999px 0; }
           .cw-launcher.collapsed.edge-right { border-radius: 999px 0 0 999px; }
-          .cw-panel { width: 100%; }
-          .cw-content, .cw-header { padding-left: 18px; padding-right: 18px; }
+          .cw-panel { width: 100%; max-width: none; border-left: 0; box-shadow: none; }
+          .cw-header { padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 14px max(14px, env(safe-area-inset-left)); }
+          .cw-content { padding: 16px max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+          .cw-title { font-size: 19px; }
+          .cw-status { align-items: stretch; flex-direction: column; gap: 10px; }
+          .cw-status-value { white-space: normal; overflow-wrap: anywhere; }
+          .cw-tab, .cw-button, .cw-field input, .cw-field textarea, .cw-field select, .cw-card-model select { min-height: 44px; }
+          .cw-button { display: inline-flex; align-items: center; justify-content: center; padding: 10px 13px; font-size: 13px; touch-action: manipulation; }
+          .cw-field input, .cw-field textarea, .cw-field select, .cw-card-model select { font-size: 16px; }
           .cw-grid { grid-template-columns: 1fr; }
+          .cw-actions, .cw-form-actions { gap: 9px; }
+          .cw-actions .cw-button, .cw-form-actions .cw-button { flex: 1 1 128px; }
+          .cw-footer { align-items: stretch; flex-direction: column; }
+          .cw-footer .cw-button { width: 100%; }
+          :host-context(html.webcodex-keyboard-open) .cw-launcher { opacity: 0; pointer-events: none; }
+        }
+        @media (max-width: 420px) {
+          .cw-card-top, .cw-card-model { align-items: stretch; grid-template-columns: 1fr; flex-direction: column; }
+          .cw-badges { justify-content: flex-start; }
+          .cw-stat { grid-template-columns: 1fr; }
+          .cw-stat strong { overflow-wrap: anywhere; }
+        }
+        @media (orientation: landscape) and (max-height: 500px) {
+          .cw-header { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
+          .cw-subtitle { display: none; }
+          .cw-content { padding-top: 10px; }
         }
       </style>
-      <button class="cw-launcher edge-right" type="button" title="点击打开，拖动可调整位置"><span class="cw-dot"></span><span class="cw-label">账号 / 渠道</span><span class="cw-mobile-toggle" aria-hidden="true">›</span></button>
-      <div class="cw-overlay" role="dialog" aria-modal="true" aria-label="Codex 账号与渠道管理">
+      <span class="cw-safe-area" aria-hidden="true"></span>
+      <button class="cw-launcher edge-right" type="button" aria-controls="webcodex-control-overlay" aria-expanded="false" title="点击打开，拖动可调整位置"><span class="cw-dot"></span><span class="cw-label">账号 / 渠道</span><span class="cw-mobile-toggle" aria-hidden="true">›</span></button>
+      <div class="cw-overlay" id="webcodex-control-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Codex 账号与渠道管理">
         <aside class="cw-panel">
           <header class="cw-header"><div><h2 class="cw-title">Codex 连接管理</h2><p class="cw-subtitle">账号模式与渠道模式互斥，凭据分别隔离保存。</p></div><button class="cw-icon-button" type="button" aria-label="关闭">✕</button></header>
           <div class="cw-content"></div>
@@ -377,6 +404,7 @@ export function installControlPanel(): void {
     const launcher = shadow.querySelector<HTMLButtonElement>(".cw-launcher")!;
     const mobileToggle =
       shadow.querySelector<HTMLElement>(".cw-mobile-toggle")!;
+    const safeAreaProbe = shadow.querySelector<HTMLElement>(".cw-safe-area")!;
     const dot = shadow.querySelector<HTMLElement>(".cw-dot")!;
     const overlay = shadow.querySelector<HTMLElement>(".cw-overlay")!;
     const closeButton =
@@ -406,49 +434,80 @@ export function installControlPanel(): void {
     let launcherPosition: LauncherPosition | null = null;
     let launcherCollapsed = false;
     let launcherEdge: LauncherEdge = "right";
+    let lastPanelFocus: HTMLElement | null = null;
     const mobileLauncherMedia = window.matchMedia(MOBILE_LAUNCHER_MEDIA_QUERY);
 
     const clamp = (value: number, minimum: number, maximum: number) =>
       Math.min(Math.max(value, minimum), maximum);
 
+    const viewportBounds = () => {
+      const visualViewport =
+        window.visualViewport &&
+        Math.abs(window.visualViewport.scale - 1) <= 0.01
+          ? window.visualViewport
+          : null;
+      const safeAreaStyle = window.getComputedStyle(safeAreaProbe);
+      const safeArea = {
+        bottom: Number.parseFloat(safeAreaStyle.paddingBottom) || 0,
+        left: Number.parseFloat(safeAreaStyle.paddingLeft) || 0,
+        right: Number.parseFloat(safeAreaStyle.paddingRight) || 0,
+        top: Number.parseFloat(safeAreaStyle.paddingTop) || 0,
+      };
+      const visualWidth =
+        visualViewport?.width ??
+        (document.documentElement.clientWidth || window.innerWidth);
+      const visualHeight =
+        visualViewport?.height ??
+        (document.documentElement.clientHeight || window.innerHeight);
+      return {
+        height: Math.max(0, visualHeight - safeArea.top - safeArea.bottom),
+        left: (visualViewport?.offsetLeft ?? 0) + safeArea.left,
+        top: (visualViewport?.offsetTop ?? 0) + safeArea.top,
+        width: Math.max(0, visualWidth - safeArea.left - safeArea.right),
+      };
+    };
+
     const launcherLimits = () => {
       const bounds = launcher.getBoundingClientRect();
-      const viewportWidth =
-        document.documentElement.clientWidth || window.innerWidth;
-      const viewportHeight =
-        document.documentElement.clientHeight || window.innerHeight;
+      const viewport = viewportBounds();
       const horizontalMargin =
-        viewportWidth >= bounds.width + LAUNCHER_EDGE_MARGIN * 2
+        viewport.width >= bounds.width + LAUNCHER_EDGE_MARGIN * 2
           ? LAUNCHER_EDGE_MARGIN
           : 0;
       const verticalMargin =
-        viewportHeight >= bounds.height + LAUNCHER_EDGE_MARGIN * 2
+        viewport.height >= bounds.height + LAUNCHER_EDGE_MARGIN * 2
           ? LAUNCHER_EDGE_MARGIN
           : 0;
+      const minimumLeft = viewport.left + horizontalMargin;
+      const minimumTop = viewport.top + verticalMargin;
       return {
         bounds,
         maximumLeft: Math.max(
-          horizontalMargin,
-          viewportWidth - bounds.width - horizontalMargin,
+          minimumLeft,
+          viewport.left + viewport.width - bounds.width - horizontalMargin,
         ),
         maximumTop: Math.max(
-          verticalMargin,
-          viewportHeight - bounds.height - verticalMargin,
+          minimumTop,
+          viewport.top + viewport.height - bounds.height - verticalMargin,
         ),
-        minimumLeft: horizontalMargin,
-        minimumTop: verticalMargin,
+        minimumLeft,
+        minimumTop,
+        viewport,
       };
     };
 
     const moveLauncher = (left: number, top: number) => {
       const limits = launcherLimits();
-      const viewportWidth =
-        document.documentElement.clientWidth || window.innerWidth;
       const resolvedLeft =
         launcherCollapsed && mobileLauncherMedia.matches
           ? launcherEdge === "left"
-            ? 0
-            : Math.max(0, viewportWidth - limits.bounds.width)
+            ? limits.viewport.left
+            : Math.max(
+                limits.viewport.left,
+                limits.viewport.left +
+                  limits.viewport.width -
+                  limits.bounds.width,
+              )
           : clamp(left, limits.minimumLeft, limits.maximumLeft);
       launcher.style.left = `${resolvedLeft}px`;
       launcher.style.top = `${clamp(top, limits.minimumTop, limits.maximumTop)}px`;
@@ -531,6 +590,7 @@ export function installControlPanel(): void {
     };
 
     const restoreLauncherPosition = () => {
+      let restored = false;
       try {
         const stored = JSON.parse(
           window.localStorage.getItem(LAUNCHER_POSITION_STORAGE_KEY) ?? "null",
@@ -551,19 +611,27 @@ export function installControlPanel(): void {
             vertical: stored.vertical,
           };
           applyLauncherPosition(launcherPosition);
+          restored = true;
         }
       } catch {
         // Keep the CSS default when storage is unavailable or malformed.
+      }
+      if (!restored && mobileLauncherMedia.matches) {
+        launcherPosition = { horizontal: 1, vertical: 0 };
+        applyLauncherPosition(launcherPosition);
       }
     };
 
     const restoreLauncherVisibility = () => {
       try {
+        const stored = window.localStorage.getItem(
+          LAUNCHER_VISIBILITY_STORAGE_KEY,
+        );
         launcherCollapsed =
-          window.localStorage.getItem(LAUNCHER_VISIBILITY_STORAGE_KEY) ===
-          "collapsed";
+          stored === "collapsed" ||
+          (stored === null && mobileLauncherMedia.matches);
       } catch {
-        launcherCollapsed = false;
+        launcherCollapsed = mobileLauncherMedia.matches;
       }
       if (launcherPosition) {
         launcherEdge = launcherPosition.horizontal <= 0.5 ? "left" : "right";
@@ -574,7 +642,7 @@ export function installControlPanel(): void {
       } else if (launcherCollapsed) {
         launcherPosition = {
           horizontal: launcherEdge === "left" ? 0 : 1,
-          vertical: 1,
+          vertical: mobileLauncherMedia.matches ? 0 : 1,
         };
         applyLauncherPosition(launcherPosition);
       }
@@ -649,8 +717,17 @@ export function installControlPanel(): void {
       capture: true,
     });
     launcher.addEventListener("dragstart", (event) => event.preventDefault());
-    window.addEventListener("resize", () => {
+    const syncLauncherToViewport = () => {
       if (launcherPosition) applyLauncherPosition(launcherPosition);
+    };
+    window.addEventListener("resize", syncLauncherToViewport, {
+      passive: true,
+    });
+    window.visualViewport?.addEventListener("resize", syncLauncherToViewport, {
+      passive: true,
+    });
+    window.visualViewport?.addEventListener("scroll", syncLauncherToViewport, {
+      passive: true,
     });
     mobileLauncherMedia.addEventListener("change", () => {
       syncLauncherAppearance();
@@ -1925,7 +2002,19 @@ export function installControlPanel(): void {
     };
 
     const open = async () => {
+      if (!overlay.classList.contains("open")) {
+        lastPanelFocus =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+      }
       overlay.classList.add("open");
+      overlay.setAttribute("aria-hidden", "false");
+      launcher.setAttribute("aria-expanded", "true");
+      document.documentElement.classList.add("webcodex-control-open");
+      window.requestAnimationFrame(() => {
+        closeButton.focus({ preventScroll: true });
+      });
       try {
         await loadState();
         render();
@@ -1939,7 +2028,17 @@ export function installControlPanel(): void {
         );
       }
     };
-    const close = () => overlay.classList.remove("open");
+    const close = () => {
+      if (!overlay.classList.contains("open")) return;
+      overlay.classList.remove("open");
+      overlay.setAttribute("aria-hidden", "true");
+      launcher.setAttribute("aria-expanded", "false");
+      document.documentElement.classList.remove("webcodex-control-open");
+      const focusTarget =
+        lastPanelFocus?.isConnected === true ? lastPanelFocus : launcher;
+      lastPanelFocus = null;
+      focusTarget.focus({ preventScroll: true });
+    };
     launcher.addEventListener("click", (event) => {
       if (suppressLauncherClick) {
         event.preventDefault();
