@@ -4,6 +4,8 @@
 
 <img width="2559" height="1200" alt="QQ20260824-174258" src="https://github.com/user-attachments/assets/e2e92bfb-0124-4a5d-b52b-981bc16087b0" />
 
+友情链接：[linuxdo](https://linux.do/)
+
 ## 功能
 
 - 在浏览器中使用完整的 Codex Desktop 对话界面。
