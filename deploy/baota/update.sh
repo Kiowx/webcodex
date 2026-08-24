@@ -64,6 +64,31 @@ completed=0
 declare -a moved_old_items=()
 declare -a moved_new_items=()
 
+pm2_remove_webcodex() {
+  if ! pm2 describe webcodex >/dev/null 2>&1; then
+    return 0
+  fi
+  if pm2 delete webcodex; then
+    return 0
+  fi
+  if ! pm2 describe webcodex >/dev/null 2>&1; then
+    printf '[webcodex-update] PM2 删除操作已生效，但 CLI 返回了异常；继续更新。\n' >&2
+    return 0
+  fi
+  return 1
+}
+
+pm2_start_webcodex() {
+  (
+    cd "${TARGET_DIR}"
+    if ! pm2 start ecosystem.config.cjs --only webcodex; then
+      pm2 describe webcodex >/dev/null 2>&1 || return 1
+      printf '[webcodex-update] PM2 启动操作已生效，但 CLI 返回了异常；继续执行健康检查。\n' >&2
+    fi
+    pm2 save
+  )
+}
+
 safe_remove_stage() {
   case "${STAGE_DIR}" in
     "${TARGET_DIR}"/.webcodex-update-stage.*)
@@ -77,7 +102,7 @@ safe_remove_stage() {
 
 rollback_update() {
   printf '[webcodex-update] 更新失败，正在自动回滚：%s\n' "${BACKUP_DIR}" >&2
-  pm2 stop webcodex >/dev/null 2>&1 || true
+  pm2_remove_webcodex >/dev/null 2>&1 || true
 
   failed_dir="${BACKUP_DIR}/failed-new"
   mkdir -p "${failed_dir}"
@@ -93,15 +118,7 @@ rollback_update() {
   done
 
   if [[ -f "${TARGET_DIR}/ecosystem.config.cjs" ]]; then
-    (
-      cd "${TARGET_DIR}"
-      if pm2 describe webcodex >/dev/null 2>&1; then
-        pm2 restart ecosystem.config.cjs --only webcodex --update-env || true
-      else
-        pm2 start ecosystem.config.cjs --only webcodex || true
-      fi
-      pm2 save || true
-    )
+    pm2_start_webcodex || true
   fi
 }
 
@@ -143,11 +160,12 @@ printf '[webcodex-update] 在临时目录安装 Linux 生产依赖...\n'
   node -e 'require("better-sqlite3"); console.log("[webcodex-update] Linux 原生依赖正常")'
 )
 
+printf '[webcodex-update] 停止旧进程并切换版本...\n'
+if ! pm2_remove_webcodex; then
+  die "PM2 的 webcodex 记录无效，程序文件尚未替换。请先执行 pm2 delete webcodex；若仍失败，执行 pm2 update 后重试。"
+fi
 mkdir -p "${BACKUP_DIR}"
 activated=1
-
-printf '[webcodex-update] 停止旧进程并切换版本...\n'
-pm2 stop webcodex >/dev/null 2>&1 || true
 
 for item in "${MANAGED_ITEMS[@]}"; do
   if [[ -e "${TARGET_DIR}/${item}" || -L "${TARGET_DIR}/${item}" ]]; then
@@ -166,15 +184,7 @@ chmod 600 "${TARGET_DIR}/.env"
 [[ ! -d "${TARGET_DIR}/data" ]] || chmod 700 "${TARGET_DIR}/data"
 [[ ! -d "${TARGET_DIR}/logs" ]] || chmod 700 "${TARGET_DIR}/logs"
 
-(
-  cd "${TARGET_DIR}"
-  if pm2 describe webcodex >/dev/null 2>&1; then
-    pm2 restart ecosystem.config.cjs --only webcodex --update-env
-  else
-    pm2 start ecosystem.config.cjs --only webcodex
-  fi
-  pm2 save
-)
+pm2_start_webcodex
 
 if command -v curl >/dev/null 2>&1; then
   port="$(node --env-file="${TARGET_DIR}/.env" -e 'process.stdout.write(process.env.WEBCODEX_PORT || "8214")')"
