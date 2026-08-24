@@ -8,7 +8,7 @@ $releaseDir = Join-Path $projectRoot "release"
 $stageRoot = Join-Path $releaseDir (".baota-update-stage-" + [System.Guid]::NewGuid().ToString("N"))
 $payloadDir = Join-Path $stageRoot "payload"
 $bundleDir = Join-Path $stageRoot "webcodex-update"
-$archivePath = Join-Path $releaseDir "webcodex-baota-update-0.0.1-r5-pm2-hotfix.zip"
+$archivePath = Join-Path $releaseDir "webcodex-baota-update-0.0.1-r3.zip"
 
 New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
 New-Item -ItemType Directory -Path $stageRoot | Out-Null
