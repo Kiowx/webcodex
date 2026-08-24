@@ -10,6 +10,7 @@ import {
   openSelectWorkspaceRootDialog,
   type WorkspaceDirectoryEntries,
 } from "./workspace-root-dialog";
+import { installControlPanel } from "./control-panel";
 
 type IpcListener = (event: unknown, ...args: unknown[]) => void;
 
@@ -19,6 +20,21 @@ type RendererToMainMessage =
       requestId: string;
       channel: string;
       args: unknown[];
+    }
+  | {
+      type: "ipc-renderer-post-message";
+      channel: string;
+      message: unknown;
+      portIds: string[];
+    }
+  | {
+      type: "message-port-message";
+      portId: string;
+      data: unknown;
+    }
+  | {
+      type: "message-port-close";
+      portId: string;
     }
   | {
       type: "ipc-renderer-send";
@@ -51,6 +67,15 @@ type MainToRendererMessage =
       errorMessage: string;
     }
   | {
+      type: "message-port-message";
+      portId: string;
+      data: unknown;
+    }
+  | {
+      type: "message-port-close";
+      portId: string;
+    }
+  | {
       type: "workspace-directory-entries-result";
       requestId: string;
       ok: true;
@@ -77,26 +102,16 @@ type MemoryNavigationChange = {
   };
 };
 
-type ElectronAppInfo = {
-  appBrand: "codex";
-  appIconMedium: null;
-  appName: string;
-  buildFlavor: string;
-  buildNumber: null;
-  dockIconPreviews: null;
-  osName: string;
-  systemVersion: null;
-  version: string;
-};
-
-type ElectronWorkspaceFiles = {
-  downloadCopy?: (args: { hostId: string; path: string }) => Promise<void>;
-  getDownloadsFolderIcon?: () => Promise<string>;
-};
-
 type StatsigGateEvaluation = {
   name: string;
   value: boolean;
+  [key: string]: unknown;
+};
+
+type StatsigDynamicConfigEvaluation = {
+  get: (key: string, fallback?: unknown) => unknown;
+  name: string;
+  value: Record<string, unknown>;
   [key: string]: unknown;
 };
 
@@ -104,34 +119,16 @@ type ElectronShimState = {
   initialRoute?: string;
   initialSidebarState?: boolean;
   closeSidebar?: () => void;
-  services?: {
-    appInfo?: {
-      get: () => Promise<ElectronAppInfo>;
-    };
-    workspaceFiles?: ElectronWorkspaceFiles;
-    requestUserInputAutoResolution?: {
-      recordConversationActivity?: (args: {
-        conversationId: string;
-        hostId: string;
-      }) => void;
-      setConversationPresented?: (args: {
-        conversationId: string;
-        hostId: string;
-        presented: boolean;
-      }) => void;
-      snooze?: (args: {
-        conversationId: string;
-        hostId: string;
-        requestId: string;
-      }) => void;
-    };
-  };
   onMemoryNavigationChanged?: (navigation: MemoryNavigationChange) => void;
   overrideAdapter?: {
     getGateOverride?: (
       evaluation: StatsigGateEvaluation,
       ...args: unknown[]
     ) => StatsigGateEvaluation | null;
+    getDynamicConfigOverride?: (
+      evaluation: StatsigDynamicConfigEvaluation,
+      ...args: unknown[]
+    ) => StatsigDynamicConfigEvaluation | null;
   };
 };
 
@@ -146,6 +143,7 @@ declare const __CODEX_APP_VERSION__: string;
 let requestCounter = 0;
 let socket: WebSocket | null = null;
 let reconnectTimeoutId: number | null = null;
+let authenticationCheckInFlight = false;
 const outboundQueue: RendererToMainMessage[] = [];
 const pendingInvokes = new Map<
   string,
@@ -162,6 +160,7 @@ const pendingDirectoryEntries = new Map<
   }
 >();
 const rendererListeners = new Map<string, Set<IpcListener>>();
+const messagePorts = new Map<string, MessagePort>();
 
 function unimplemented(method: string): never {
   debugger;
@@ -199,6 +198,18 @@ function handleIncomingMessage(message: MainToRendererMessage): void {
     return;
   }
 
+  if (message.type === "message-port-message") {
+    messagePorts.get(message.portId)?.postMessage(message.data);
+    return;
+  }
+
+  if (message.type === "message-port-close") {
+    const port = messagePorts.get(message.portId);
+    messagePorts.delete(message.portId);
+    port?.close();
+    return;
+  }
+
   if (message.type === "workspace-directory-entries-result") {
     const pending = pendingDirectoryEntries.get(message.requestId);
     if (!pending) {
@@ -232,6 +243,30 @@ function scheduleReconnect(): void {
   }, RECONNECT_DELAY_MS);
 }
 
+function reconnectOrShowLogin(): void {
+  if (authenticationCheckInFlight) {
+    return;
+  }
+  authenticationCheckInFlight = true;
+  fetch("/__auth/status", { credentials: "same-origin", cache: "no-store" })
+    .then(async (response) => {
+      const result = (await response.json().catch(() => null)) as {
+        authenticated?: unknown;
+      } | null;
+      if (result?.authenticated === false) {
+        window.location.reload();
+        return;
+      }
+      scheduleReconnect();
+    })
+    .catch(() => {
+      scheduleReconnect();
+    })
+    .finally(() => {
+      authenticationCheckInFlight = false;
+    });
+}
+
 function ensureSocket(): void {
   if (
     socket &&
@@ -259,10 +294,14 @@ function ensureSocket(): void {
     }
   });
   socket.addEventListener("close", () => {
-    scheduleReconnect();
+    for (const port of messagePorts.values()) {
+      port.close();
+    }
+    messagePorts.clear();
+    reconnectOrShowLogin();
   });
   socket.addEventListener("error", () => {
-    scheduleReconnect();
+    reconnectOrShowLogin();
   });
 }
 
@@ -324,11 +363,19 @@ function isOpenInBrowserMessage(value: unknown): value is {
   type: "open-in-browser";
   url: string;
 } {
-  return (
-    isRecord(value) &&
-    value.type === "open-in-browser" &&
-    typeof value.url === "string"
-  );
+  if (
+    !isRecord(value) ||
+    value.type !== "open-in-browser" ||
+    typeof value.url !== "string"
+  ) {
+    return false;
+  }
+  try {
+    const protocol = new URL(value.url).protocol;
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function requestWorkspaceDirectoryEntries(
@@ -363,7 +410,38 @@ Object.assign(globalThis, {
 });
 
 electronShim.overrideAdapter = {
+  getDynamicConfigOverride(evaluation) {
+    if (evaluation.name === "72216192") {
+      const value = {
+        ...evaluation.value,
+        enable_i18n: true,
+        locale_source: "IDE",
+      };
+      return {
+        ...evaluation,
+        value,
+        get(key, fallback) {
+          if (key === "enable_i18n") {
+            return true;
+          }
+          if (key === "locale_source") {
+            return "IDE";
+          }
+          return evaluation.get(key, fallback);
+        },
+      };
+    }
+
+    return null;
+  },
   getGateOverride(evaluation) {
+    if (evaluation.name === "2911712394") {
+      return {
+        ...evaluation,
+        value: true,
+      };
+    }
+
     if (evaluation.name === "1042620455") {
       // Remote control (Slingshot).
       return {
@@ -373,30 +451,6 @@ electronShim.overrideAdapter = {
     }
 
     return null;
-  },
-};
-
-electronShim.services = {
-  ...electronShim.services,
-  appInfo: {
-    get: async () => ({
-      appBrand: "codex",
-      appIconMedium: null,
-      appName: "Codex",
-      buildFlavor,
-      buildNumber: null,
-      dockIconPreviews: null,
-      osName: "macOS",
-      systemVersion: null,
-      version: __CODEX_APP_VERSION__,
-    }),
-  },
-  workspaceFiles: electronShim.services?.workspaceFiles ?? {},
-  requestUserInputAutoResolution: {
-    ...electronShim.services?.requestUserInputAutoResolution,
-    recordConversationActivity: () => undefined,
-    setConversationPresented: () => undefined,
-    snooze: () => undefined,
   },
 };
 
@@ -441,8 +495,11 @@ electronShim.onMemoryNavigationChanged = (navigation) => {
 export const ipcRenderer = {
   invoke(channel: string, ...args: unknown[]): Promise<unknown> {
     if (channel === "codex_desktop:message-from-view" && args.length === 1) {
-      if (isOpenInBrowserMessage(args[0])) {
-        window.open(args[0].url, "_blank", "noopener,noreferrer");
+      if (isRecord(args[0]) && args[0].type === "open-in-browser") {
+        if (isOpenInBrowserMessage(args[0])) {
+          window.open(args[0].url, "_blank", "noopener,noreferrer");
+        }
+        return Promise.resolve(undefined);
       }
 
       if (isLocalFilePickerMessage(args[0])) {
@@ -500,6 +557,36 @@ export const ipcRenderer = {
     transfer?: Transferable[],
   ): void {
     if (transfer && transfer.length > 0) {
+      const portIds = transfer.map((transferable) => {
+        if (!(transferable instanceof MessagePort)) {
+          throw new TypeError(
+            "Only MessagePort transfers are supported by the browser IPC bridge.",
+          );
+        }
+
+        const portId = `message_port_${nextRequestId()}`;
+        messagePorts.set(portId, transferable);
+        transferable.addEventListener("message", (event) => {
+          enqueueMessage({
+            type: "message-port-message",
+            portId,
+            data: event.data,
+          });
+        });
+        transferable.addEventListener("messageerror", () => {
+          messagePorts.delete(portId);
+          enqueueMessage({ type: "message-port-close", portId });
+        });
+        transferable.start();
+        return portId;
+      });
+
+      enqueueMessage({
+        type: "ipc-renderer-post-message",
+        channel,
+        message,
+        portIds,
+      });
       return;
     }
 
@@ -530,7 +617,7 @@ export const ipcRenderer = {
 
     if (channel === "codex_desktop:get-shared-object-snapshot") {
       return {
-        host_config: { id: "local", display_name: "Local", kind: "local" },
+        host_config: { id: "local", display_name: "本地", kind: "local" },
         remote_ssh_connections: [],
         remote_wsl_connections: [],
         remote_control_connections_state: {
@@ -544,6 +631,10 @@ export const ipcRenderer = {
       };
     }
 
+    if (channel === "codex_desktop:get-initial-sidebar-bootstrap") {
+      return null;
+    }
+
     if (channel === "codex_desktop:get-system-theme-variant") {
       return themeMediaQuery.matches ? "dark" : "light";
     }
@@ -553,6 +644,7 @@ export const ipcRenderer = {
 };
 
 ensureSocket();
+installControlPanel();
 
 export const contextBridge = {
   exposeInMainWorld(_key: string, _api: unknown): void {

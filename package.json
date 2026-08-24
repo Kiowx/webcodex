@@ -1,50 +1,67 @@
 {
-  "name": "codex-web",
+  "name": "webcodex",
   "version": "0.0.1",
   "files": [
+    "LICENSE",
     "README.md",
+    "THIRD_PARTY_NOTICES.md",
     "scratch/asar/**/*",
     "src/server/**/*.js",
     "src/server/electron/index.js",
+    "!scratch/asar/**/*.map",
+    "!src/server/**/*.test.js",
     "!**/*.ts"
   ],
   "bin": "src/server/main.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kiowx/webcodex.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Kiowx/webcodex/issues"
+  },
+  "homepage": "https://github.com/Kiowx/webcodex#readme",
   "scripts": {
-    "prepare": "./scripts/prepare && npm run build:browser && npm run build:server",
+    "prepare": "node ./scripts/prepare.mjs && npm run build:browser && npm run build:server",
     "build": "npm run prepare:asar && npm run build:browser && npm run build:server",
+    "clean": "node ./scripts/clean.mjs",
     "launch:unpacked:server": "http-server ./scratch/asar/webview -a localhost -p 5175 -c-1",
     "launch:unpacked": "NODE_ENV=development electron ./scratch/asar --remote-debugging-port=9222",
-    "dev:browser": "vite --config vite.browser.config.ts",
-    "build:browser": "vite build --config vite.browser.config.ts",
-    "build:server": "cd src/server && tsc",
-    "prepare:asar": "./scripts/prepare_asar",
-    "preserver": "npm run build:server && npm run build:browser",
-    "server": "CODEX_CLI_PATH=$(which codex) node src/server/main.js"
+    "dev:browser": "node ./node_modules/vite/bin/vite.js --config vite.browser.config.ts",
+    "dev:server": "npm run build:server && npm run build:browser && node src/server/main.js",
+    "build:browser": "node ./node_modules/vite/bin/vite.js build --config vite.browser.config.ts",
+    "build:server": "node ./node_modules/typescript/bin/tsc --project ./src/server/tsconfig.json",
+    "prepare:asar": "node ./scripts/prepare_asar.mjs",
+    "server": "node src/server/main.js",
+    "start": "node src/server/main.js",
+    "test": "npm run build:server && node --test src/server/*.test.js"
   },
-  "repository": "git@github.com:0xcaff/codex-web.git",
-  "author": "martin <martincharles07@gmail.com>",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "dependencies": {
-    "@electron/asar": "^4.2.0",
     "@fastify/multipart": "^10.0.0",
-    "@fastify/static": "^9.1.1",
-    "@tanstack/react-query": "^5.100.9",
-    "@types/ws": "^8.18.1",
+    "@fastify/send": "^4.1.0",
+    "@fastify/static": "^10.1.3",
     "better-sqlite3": "^12.9.0",
-    "fastify": "^5.8.5",
+    "fastify": "^5.12.1",
     "glob": "^13.0.6",
+    "ws": "^8.21.1"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.2.0",
+    "@tanstack/react-query": "^5.100.9",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/ws": "^8.18.1",
+    "electron": "41.10.6",
+    "http-server": "^14.1.1",
     "prettier": "^3.8.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "sharp-cli": "^5.2.0",
+    "sharp": "^0.35.3",
     "typescript": "^6.0.2",
-    "vite": "^8.0.8",
-    "ws": "^8.20.0"
-  },
-  "devDependencies": {
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "electron": "41.2.0",
-    "http-server": "^14.1.1"
+    "vite": "^8.0.16"
   }
 }

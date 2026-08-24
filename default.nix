@@ -16,16 +16,17 @@ flake-utils.lib.eachSystem systems (
   system:
   let
     pkgs = import nixpkgs { inherit system; };
-    appVersion = "26.707.30751";
+    appVersion = "26.721.30844";
     codexZip = pkgs.fetchurl {
       url = "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-${appVersion}.zip";
-      hash = "sha256-+BAjhFrlbruYs0nkvIHXtJBTNWSJfOoOpPxKFxBPOJI=";
+      hash = "sha256-KV23v9Rvzj94xPvV3J3tYe82SPwt+GuqoTAVuyEne5s=";
     };
     codex = self.packages.${system}.codex;
   in
   {
     devShells.default = pkgs.mkShell {
       HOSTED_CODEX_APP_ZIP = codexZip;
+      CODEX_CLI_PATH = pkgs.lib.getExe codex;
 
       packages = [
         codex
@@ -91,8 +92,8 @@ flake-utils.lib.eachSystem systems (
         default = pkgs.buildNpmPackage {
           HOSTED_CODEX_APP_ZIP = codexZip;
 
-          pname = "codex-web";
-          version = "1.0.0";
+          pname = "webcodex";
+          version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
           src = ./.;
 
           inherit npmDeps;
@@ -103,6 +104,8 @@ flake-utils.lib.eachSystem systems (
           npmPruneFlags = [ "--ignore-scripts" ];
 
           nativeBuildInputs = [
+            pkgs.git
+            pkgs.makeWrapper
             pkgs.unzip
             pkgs.patch
           ];
@@ -131,11 +134,16 @@ flake-utils.lib.eachSystem systems (
           '';
 
           postInstall = ''
-            mv $out/lib/node_modules/codex-web/scratch/asar/{asar_,}node_modules
+            mv $out/lib/node_modules/webcodex/scratch/asar/{asar_,}node_modules
 
-            addon="$out/lib/node_modules/codex-web/node_modules/better-sqlite3"
+            addon="$out/lib/node_modules/webcodex/node_modules/better-sqlite3"
             rm -rf "$addon/build"
             ln -s ${betterSqlite3Native}/build "$addon/build"
+          '';
+
+          postFixup = ''
+            wrapProgram "$out/bin/webcodex" \
+              --set-default CODEX_CLI_PATH ${pkgs.lib.getExe codex}
           '';
         };
 

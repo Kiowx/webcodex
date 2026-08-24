@@ -1,66 +1,101 @@
 # architecture
 
-a bit on how this whole thing is put together.
+WebCodex downloads a pinned Codex Desktop archive, extracts its Electron ASAR,
+applies a small patch set and runs the resulting renderer in a normal browser.
 
-the general approach here is to download the electron app, unpack it and apply
-as small a set of patches to it as possible to get it working.
+## preparation and build
 
-an electron app has two parts, a part which runs in the main process and a part
-which runs in the renderer process.
+The active preparation path is the npm `prepare` lifecycle in
+[package.json](./package.json):
 
-the main process part is basically a node process with a `require('electron')`
-dependency. it runs even before anything is visible on the screen, setting up
-the system tray widget, running background tasks and hooking up listeners for
-app launcher events. there is a single instance of the main process regardless
-of how many windows are open.
+1. [scripts/prepare.mjs](./scripts/prepare.mjs) uses
+   `HOSTED_CODEX_APP_ZIP`, when set, or downloads the pinned `APP_VERSION`.
+2. [scripts/prepare_asar.mjs](./scripts/prepare_asar.mjs) extracts
+   `ChatGPT.app/Contents/Resources/app.asar` and its companion
+   `app.asar.unpacked` tree into `scratch/asar`, then removes the temporary
+   `ChatGPT.app` tree, copies the project assets, formats the files touched by
+   patches and applies [patches](./patches) with `git apply`.
+3. Vite builds the browser preload/shim and TypeScript builds the server.
 
-the ui runs inside an electron renderer process. in the desktop app, this looks
-sorta like a browser with some modifications to the browser's chrome. it handles
-displaying the interface, reacting to events from user interaction and holding
-onto state which lives close to the ui (what text is in the prompt box for
-example).
+`npm ci` and `npm install` run `prepare` automatically for a source checkout.
+The extensionless shell scripts under `scripts/` are legacy helpers and are not
+the npm build path.
 
-the electron renderer process usually launched by the electron main process. the
-main process and render process communicate via an IPC setup in a [preload
-script]. the preload script is injected into the renderer process before
-anything else loads, has privileged access and can expose functions and data to
-the renderer realm through `contextBridge.exposeInMainWorld`. the preload script
-has access to [`ipcRenderer`].
+The Nix development shell and package use the `codexZip` fetch in
+[default.nix](./default.nix), whose URL and SRI hash are pinned together.
+`scripts/prepare.mjs` verifies both downloaded and `HOSTED_CODEX_APP_ZIP`
+archives against the same pinned SHA-256 before extraction. A version upgrade
+must update both hash constants from the exact same archive.
 
-codex-web hooks the preload script by providing [shim.ts](./src/browser/shim.ts)
-as a stand-in for electron in the renderer process and then setting up preload
-to run in the renderer realm (see
-[vite.browser.config.ts](./vite.browser.config.ts)).
+The Codex CLI is a separate, platform-native runtime dependency and is not
+copied from the Darwin Desktop archive into the npm package. Before listening,
+[codex-cli.ts](./src/server/codex-cli.ts) validates `CODEX_CLI_PATH` or resolves
+the native executable from Electron resources and `PATH`. The Nix package wraps
+`webcodex` with its pinned, platform-specific Codex CLI as the default while
+still allowing an explicit environment override.
 
-next, we apply a series of patches to both code running in the main process and
-the renderer process. these are applied at postinstall time through the
-[`prepare_asar`](./scripts/prepare_asar) script. patches are located
-in [./patches](./patches) and applied ontop of the prettified code extracted
-from the upstream app. care was taken here to patch at installation time to
-avoid redistributing the original code.
-the [./patches/webview-preload.patch](patches/webview-preload.patch) connects
-the shimmed preload script to the index.html entrypoint.
+## renderer and IPC
 
-we aim for the patches to be as small as possible as they're the most annoying
-part to change. the patches today are mostly around routing, urls, page title,
-pwa and mobile behavior.
+An Electron app normally has a Node-based main process and a renderer process
+connected through a privileged [preload script]. WebCodex provides
+[shim.ts](./src/browser/shim.ts) as the renderer-side Electron stand-in and
+bundles it through [vite.browser.config.ts](./vite.browser.config.ts).
+[webview-preload.patch](./patches/webview-preload.patch) connects that shim to
+the upstream renderer entrypoint.
 
-to connect the ipc from the renderer process to the main process, we use a
-websocket for most messages intercepting and handing a small handful of messages
-directly (file picker, workspace picker). today, the remaining parts of shim are
-for connecting the in memory router to the browser history and setting up the
-sidebar behavior on mobile.
+Most renderer-to-main IPC is transported over an authenticated WebSocket. A
+small set of browser-specific operations, such as file upload and workspace
+selection, is handled directly by [main.ts](./src/server/main.ts).
 
-the ipc websocket is hosted by [main.ts](./src/server/main.ts). this process
-binds a port and listens for incoming websocket connections. it also shims
-electron (see `installModuleAliasHook`) before loading the electron shell
-entrypoint. the shims are located in
-[./src/server/electron](./src/server/electron) and focus on providing the
-minimum amount of functionality needed to make the app work. this comes down to
-some network transport to the outside world and hooking up to the ipc pipe from
-the renderer. this part is the most sloppy part of the codebase as i left codex
-to figure it out unattended. the parts around `__codexElectronIpcBridge` are the
-important bits related to wiring up the ipc bridge.
+The server installs a module alias before loading the upstream Electron main
+bundle. The stubs in [src/server/electron](./src/server/electron) implement only
+the Electron surface needed by the web runtime; desktop-only native integrations
+are not equivalent to running the original Electron application.
+
+## profiles and runtime switching
+
+The server owns one active runtime selection for the whole instance. Account and
+channel profiles are stored by [profile-store.ts](./src/server/profile-store.ts),
+projected into managed `CODEX_HOME` directories. Channel profiles always receive
+separate `CODEX_SQLITE_HOME` directories. Account profiles are separate by
+default, but the persisted account-task-sharing setting can project every
+account into one selected task runtime and state directory. The selected
+account credential is still read from its own encrypted profile and written
+only to the active projection. Activating a profile updates the process
+environment and asks the local stdio Codex app-server to restart.
+
+The server-level system prompt is persisted as non-secret profile settings and
+projected into every managed runtime as the Codex `developer_instructions`
+configuration key. It augments rather than replaces Codex's built-in
+instructions. Updating or clearing it regenerates the active `config.toml` and
+restarts the local app-server.
+
+Channel runtimes point the Codex Responses provider at a keyed loopback router
+implemented by [channel-router.ts](./src/server/channel-router.ts). The router
+keeps upstream credentials out of the app-server, applies per-channel retry and
+timeout settings, selects ordered failover channels, tracks a small circuit
+breaker and records bounded request summaries. A persisted, default-on setting
+keeps retrying complete rounds after every candidate fails with a transport
+error, HTTP 408, 429 or 5xx. The retry wait and active upstream fetch share the
+client cancellation signal, so stopping a conversation or disconnecting ends
+the loop; non-retryable authentication, validation and configuration failures
+return immediately. For Chat Completions upstreams,
+[channel-protocol.ts](./src/server/channel-protocol.ts) converts request,
+non-streaming response and SSE tool-call shapes to the Responses protocol.
+For Anthropic Messages upstreams,
+[channel-anthropic.ts](./src/server/channel-anthropic.ts) additionally maps
+Messages authentication, content/tool blocks, usage and SSE lifecycle events.
+Conversion history for `previous_response_id` is bounded and process-local.
+
+## distribution boundary
+
+The downloaded ASAR is ignored by Git and is not stored in this source
+repository. However, the npm runtime package intentionally includes the prepared
+`scratch/asar` tree so that `npx` and global installs can start without running
+the build scripts. Publishing that tarball therefore redistributes extracted
+Codex Desktop code and assets. Anyone publishing it publicly must first confirm
+that the applicable OpenAI terms and all bundled third-party licenses permit
+that distribution; the source-time download model alone does not grant that
+permission.
 
 [preload script]: https://www.electronjs.org/docs/latest/tutorial/tutorial-preload
-[`ipcRenderer`]: https://www.electronjs.org/docs/latest/api/ipc-renderer

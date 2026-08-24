@@ -95,13 +95,33 @@ async function uploadFiles(files: File[]) {
     formData.append("files", file, file.name || "upload");
   }
 
+  const statusResponse = await fetch("/__auth/status", {
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const status = (await statusResponse.json().catch(() => null)) as {
+    authenticated?: unknown;
+    csrfToken?: unknown;
+  } | null;
+  if (
+    !statusResponse.ok ||
+    status?.authenticated !== true ||
+    typeof status.csrfToken !== "string"
+  ) {
+    throw new Error("上传失败：登录已过期");
+  }
+
   const response = await fetch(uploadUrl, {
-    method: "POST",
     body: formData,
+    credentials: "same-origin",
+    headers: {
+      "x-webcodex-csrf": status.csrfToken,
+    },
+    method: "POST",
   });
 
   if (!response.ok) {
-    throw new Error(`Upload failed: ${response.status} ${response.statusText}`);
+    throw new Error(`上传失败：${response.status} ${response.statusText}`);
   }
 
   return (await response.json()).files;

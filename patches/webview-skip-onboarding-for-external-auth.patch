@@ -1,0 +1,11 @@
+--- a/webview/assets/app-initial-BTphDPeq.js
++++ b/webview/assets/app-initial-BTphDPeq.js
+@@ -731799,6 +731799,8 @@
+ }) {
+   return e.isLoading
+     ? null
++    : !e.authMethod && e.requiresAuth === !1
++      ? `app`
+     : (!e.authMethod && e.requiresAuth) ||
+         (e.authMethod === `chatgpt` && e.hasChatGptToken === !1)
+       ? `login`

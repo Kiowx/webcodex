@@ -20,8 +20,8 @@ export type WorkspaceDirectoryEntries = {
   entries: WorkspaceDirectoryEntry[];
 };
 
-const TITLE_ID = "codex-web-workspace-root-dialog-title";
-const DESCRIPTION_ID = "codex-web-workspace-root-dialog-description";
+const TITLE_ID = "webcodex-workspace-root-dialog-title";
+const DESCRIPTION_ID = "webcodex-workspace-root-dialog-description";
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -186,10 +186,10 @@ function WorkspaceRootDialog({
                     ].join(" ")}
                     id={TITLE_ID}
                   >
-                    Add remote project
+                    添加远程项目
                   </div>
                   <div className={["sr-only"].join(" ")} id={DESCRIPTION_ID}>
-                    Choose a folder on the Codex Web host to add as a project.
+                    选择 WebCodex 主机上的文件夹并添加为项目。
                   </div>
                 </div>
               </div>
@@ -211,7 +211,7 @@ function WorkspaceRootDialog({
                     " ",
                   )}
                 >
-                  Select folder
+                  选择文件夹
                 </span>
                 <div
                   className={[
@@ -242,7 +242,7 @@ function WorkspaceRootDialog({
                       ].join(" ")}
                     >
                       <button
-                        aria-label="Enclosing folder"
+                        aria-label="上一级文件夹"
                         className={[
                           "border-token-border",
                           "user-select-none",
@@ -283,7 +283,7 @@ function WorkspaceRootDialog({
                         <UpIcon />
                       </button>
                       <input
-                        aria-label="Selected folder path"
+                        aria-label="已选择的文件夹路径"
                         className={[
                           "w-full",
                           "min-w-0",
@@ -335,7 +335,7 @@ function WorkspaceRootDialog({
                               "text-token-description-foreground",
                             ].join(" ")}
                           >
-                            Loading...
+                            正在加载…
                           </div>
                         ) : queryError ? (
                           <div
@@ -357,7 +357,7 @@ function WorkspaceRootDialog({
                               "text-token-description-foreground",
                             ].join(" ")}
                           >
-                            No folders
+                            没有文件夹
                           </div>
                         ) : (
                           entries.map((entry) => {
@@ -453,7 +453,7 @@ function WorkspaceRootDialog({
                   onClick={() => onClose(null)}
                   type="button"
                 >
-                  Cancel
+                  取消
                 </button>
                 <button
                   className={[
@@ -482,7 +482,7 @@ function WorkspaceRootDialog({
                   disabled={!selectedPath || isBusy}
                   type="submit"
                 >
-                  Add project
+                  添加项目
                 </button>
               </div>
             </div>
@@ -490,7 +490,7 @@ function WorkspaceRootDialog({
         </form>
 
         <button
-          aria-label="Close"
+          aria-label="关闭"
           className={[
             "no-drag",
             "absolute",
@@ -517,7 +517,7 @@ function WorkspaceRootDialog({
 }
 
 function ensureHost(): HTMLElement {
-  const DIALOG_ID = "codex-web-workspace-root-dialog";
+  const DIALOG_ID = "webcodex-workspace-root-dialog";
   let element = document.getElementById(DIALOG_ID);
   if (!element) {
     element = document.createElement("div");
