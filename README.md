@@ -2,6 +2,8 @@
 
 自托管 Codex Web GUI，支持密码登录、多账号切换和 CC Switch 风格的 API 渠道切换。
 
+<img width="2559" height="1200" alt="QQ20260824-174258" src="https://github.com/user-attachments/assets/e2e92bfb-0124-4a5d-b52b-981bc16087b0" />
+
 ## 功能
 
 - 在浏览器中使用完整的 Codex Desktop 对话界面。
